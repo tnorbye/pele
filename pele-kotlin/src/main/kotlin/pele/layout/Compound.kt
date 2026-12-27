@@ -255,6 +255,8 @@ fun routeCrossings(nodes: List<CNode>, edges: List<CEdge>, style: Int = Style.Cu
         length(k + 3) >= 0.01 &&
         (abs(r[k] - r[k - 3]) < 0.01) != (abs(r[k + 3] - r[k]) < 0.01)
     }
+    // PORT: a route can be empty; r[0] is then undefined in JS, and unused.
+    if (r.isEmpty()) continue
     var atX = r[0]
     var atY = r[1]
     var k = 3
