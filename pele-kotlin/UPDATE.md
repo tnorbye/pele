@@ -9,8 +9,8 @@ it to a newer upstream commit.
 
 | | |
 |---|---|
-| Upstream commit | `bdbad5df4dea13b9a14a83a92aed62c4769e49f5` (2026-10-27, "Layout: Let bends move twice as far as nodes to straighten an edge") |
-| Upstream version | `1.12.0` (`package.json`) |
+| Upstream commit | `3a2f075ee0c3d914f0fad3545fc0f193693975ac` (2026-10-30, "Release: 1.13.0") |
+| Upstream version | `1.13.0` (`package.json`) |
 
 The baseline is recorded in three places, which must always agree:
 

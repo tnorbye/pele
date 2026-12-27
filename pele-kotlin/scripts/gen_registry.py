@@ -13,7 +13,7 @@ ported = [n for n in order if os.path.exists(os.path.join(kt, dirs[n].replace('c
 pkg = lambda n: 'classdiagram' if dirs[n] == 'class' else dirs[n]
 imports = '\n'.join(sorted(f'import pele.diagrams.{pkg(n)}.{n}' for n in ported))
 body = ''.join(f'  {n},\n' for n in ported)
-open(os.path.join(kt, 'Registry.kt'), 'w').write(f'''// Ported from Pele src/diagrams/registry.ts @ bdbad5df4dea13b9a14a83a92aed62c4769e49f5
+open(os.path.join(kt, 'Registry.kt'), 'w').write(f'''// Ported from Pele src/diagrams/registry.ts @ 3a2f075ee0c3d914f0fad3545fc0f193693975ac
 // Copyright (c) 2026 kepano, MIT License.
 package pele.diagrams
 

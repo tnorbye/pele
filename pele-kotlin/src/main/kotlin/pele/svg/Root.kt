@@ -1,4 +1,4 @@
-// Ported from Pele src/svg/root.ts @ bdbad5df4dea13b9a14a83a92aed62c4769e49f5
+// Ported from Pele src/svg/root.ts @ 3a2f075ee0c3d914f0fad3545fc0f193693975ac
 // Copyright (c) 2026 kepano, MIT License.
 package pele.svg
 
@@ -58,7 +58,7 @@ fun svgDocument(
   }
   val w = jsStr(width)
   val h = jsStr(height)
-  return "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"pele pele-$type\" viewBox=\"0 0 $w $h\" width=\"$w\" height=\"$h\" style=\"$fit$ROOT_STYLE$weights${esc(fontStyle(fontSize, options.fontFamily, options.fontFamilyMono))}\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"$type\"$aria>" +
+  return "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"pele pele-$type\" viewBox=\"0 0 $w $h\" width=\"$w\" height=\"$h\" style=\"$fit$ROOT_STYLE$weights${esc(fontStyle(fontSize, options.fontFamily, options.fontFamilyMono))}${paletteStyle()}\" fill=\"var(--_fg)\" role=\"graphics-document document\" aria-roledescription=\"$type\"$aria>" +
     head +
     content +
     "</svg>"

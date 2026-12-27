@@ -9,6 +9,43 @@ import pele.text.TextMeasurer
 import pele.text.metricsMeasurer
 
 class PeleTest {
+  @Test
+  fun palettesSurviveNestedRendersAndFailures() {
+    val source = "pie\n\"A\": 1\n\"B\": 2"
+    fun options(color: String) =
+      RenderOptions(config = mapOf("themeVariables" to mapOf("pie1" to color)))
+    val outer = options("#ffeb3b")
+    val inner = options("navy")
+    val expected = render(source, outer).svg
+    val plain = render(source).svg
+    var nested = false
+    val actual =
+      render(
+          source,
+          outer.copy(
+            measurer =
+              TextMeasurer { text, size, style ->
+                if (!nested) {
+                  nested = true
+                  assertTrue(render(source, inner).svg.contains(";--pele-series-1:navy"))
+                  val failure = runCatching {
+                    render(
+                      source,
+                      inner.copy(measurer = TextMeasurer { _, _, _ -> error("measurer failed") }),
+                    )
+                  }
+                  assertTrue(failure.isFailure)
+                }
+                metricsMeasurer.width(text, size, style)
+              }
+          ),
+        )
+        .svg
+    assertTrue(nested)
+    assertEquals(expected, actual)
+    assertEquals(plain, render(source).svg)
+  }
+
   // Expected sizes from upstream in Node.
   @Test
   fun hostConfigNumbersAreNumbers() {

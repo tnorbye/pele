@@ -1,4 +1,4 @@
-// Ported from Pele src/diagrams/git/render.ts @ bdbad5df4dea13b9a14a83a92aed62c4769e49f5
+// Ported from Pele src/diagrams/git/render.ts @ 3a2f075ee0c3d914f0fad3545fc0f193693975ac
 // Copyright (c) 2026 kepano, MIT License.
 package pele.diagrams.git
 
@@ -15,6 +15,7 @@ import pele.svg.escText
 import pele.svg.labelSvg
 import pele.svg.num
 import pele.svg.seriesColor
+import pele.svg.seriesInkFill
 import pele.svg.svgDocument
 import pele.text.Label
 import pele.text.Style
@@ -251,7 +252,12 @@ private fun draw(
         grow(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2)
         branches +=
           "<rect x=\"${num(cx - w / 2)}\" y=\"${num(cy - h / 2)}\" width=\"${num(w)}\" height=\"${num(h)}\" fill=\"$color\"$ROUNDED/>" +
-            labelSvg(name, cx, cy, " class=\"pele-label\" fill=\"var(--_bg)\"")
+            labelSvg(
+              name,
+              cx,
+              cy,
+              " class=\"pele-label\"" + seriesInkFill(i).ifEmpty { " fill=\"var(--_bg)\"" },
+            )
       }
       branches += "</g>"
     }

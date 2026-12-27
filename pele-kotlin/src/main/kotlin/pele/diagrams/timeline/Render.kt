@@ -1,4 +1,4 @@
-// Ported from Pele src/diagrams/timeline/render.ts @ bdbad5df4dea13b9a14a83a92aed62c4769e49f5
+// Ported from Pele src/diagrams/timeline/render.ts @ 3a2f075ee0c3d914f0fad3545fc0f193693975ac
 // Copyright (c) 2026 kepano, MIT License.
 package pele.diagrams.timeline
 
@@ -19,6 +19,7 @@ import pele.svg.marker
 import pele.svg.num
 import pele.svg.rounded
 import pele.svg.seriesColor
+import pele.svg.seriesInkFill
 import pele.svg.svgDocument
 import pele.text.Label
 import pele.text.Style
@@ -110,9 +111,16 @@ private fun draw(
   val eventW = eventTextW() + 2 * PAD_X
   val chipHeight = { label: Label -> maxOf(label.height, lineHeight) + 2 * PAD_Y }
   val eventHeight = { label: Label -> maxOf(label.height, jsRound(small * 1.5)) + 2 * PAD_Y }
+  val seriesOf = { group: Group, period: Int ->
+    if (group.section >= 0) group.section
+    else if (hasSections) null else if (multicolor) period else 0
+  }
   val colorOf = { group: Group, period: Int ->
-    if (group.section >= 0) seriesColor(group.section)
-    else if (hasSections) "var(--_m)" else seriesColor(if (multicolor) period else 0)
+    val series = seriesOf(group, period)
+    if (series == null) "var(--_m)" else seriesColor(series)
+  }
+  val onColor = { series: Int? ->
+    (if (series == null) "" else seriesInkFill(series)).ifEmpty { ON_COLOR }
   }
 
   var hasEvents = false
@@ -141,11 +149,11 @@ private fun draw(
   }
   val header = { group: Group, label: Label, x: Double, y: Double, w: Double, h: Double ->
     box(x, y, w, h, " fill=\"${seriesColor(group.section)}\"") +
-      labelSvg(label, x + w / 2, y + h / 2, " font-weight=\"var(--_hw)\"" + ON_COLOR)
+      labelSvg(label, x + w / 2, y + h / 2, " font-weight=\"var(--_hw)\"" + onColor(group.section))
   }
-  val period = { i: Int, color: String, x: Double, y: Double, h: Double ->
+  val period = { i: Int, group: Group, color: String, x: Double, y: Double, h: Double ->
     box(x, y, colW, h, " fill=\"$color\"") +
-      labelSvg(periodLabels[i], x + colW / 2, y + h / 2, ON_COLOR)
+      labelSvg(periodLabels[i], x + colW / 2, y + h / 2, onColor(seriesOf(group, i)))
   }
   val event = { label: Label, color: String, x: Double, y: Double, h: Double ->
     "<g class=\"pele-node pele-event\">" +
@@ -202,7 +210,7 @@ private fun draw(
         if (cards.isNotEmpty()) d += "M${num(axisX)},${num(cy)}H${num(spineX)}V${num(last)}"
         body +=
           openPeriod(i) +
-            period(i, color, left, cy - h / 2, h) +
+            period(i, group, color, left, cy - h / 2, h) +
             "<path class=\"pele-edge\" d=\"$d\"$LINE/>" +
             dot(axisX, cy, color) +
             cards +
@@ -263,7 +271,7 @@ private fun draw(
         bottom = maxOf(bottom, ey - EVENT_GAP)
         body +=
           openPeriod(i) +
-            period(i, color, x, periodsY, chipH) +
+            period(i, group, color, x, periodsY, chipH) +
             "<path class=\"pele-edge\" d=\"$d\"$LINE/>" +
             dot(cx, axisY, color) +
             cards +

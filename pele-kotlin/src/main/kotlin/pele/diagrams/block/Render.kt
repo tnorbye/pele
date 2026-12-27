@@ -1,4 +1,4 @@
-// Ported from Pele src/diagrams/block/render.ts @ bdbad5df4dea13b9a14a83a92aed62c4769e49f5
+// Ported from Pele src/diagrams/block/render.ts @ 3a2f075ee0c3d914f0fad3545fc0f193693975ac
 // Copyright (c) 2026 kepano, MIT License.
 package pele.diagrams.block
 
@@ -929,13 +929,27 @@ private fun draw(
       continue
     }
     val arrow = v.kind == Kind.Arrow
+    var label = v.label
+    // Reuse a wider cell without changing the node size or the routes computed from it.
+    if (
+      v.span > 1 &&
+        v.label.width > 0 &&
+        v.label.lines.size > 1 &&
+        v.bw > v.nw &&
+        (arrow || v.shape !in FIXED)
+    ) {
+      val textStyle =
+        (if (v.style.bold) Style.Bold else 0) or (if (v.style.italic) Style.Italic else 0)
+      val room = v.label.width + (v.bw - v.nw)
+      label = layoutLabel(v.block.label, false, measurer, v.label.size, room, textStyle)
+    }
     nodes +=
       "<g class=\"pele-node pele-shape-${if (arrow) "block-arrow" else v.shape}$classes\" data-id=\"$id\" transform=\"translate(${num(v.x)},${num(v.y)})\">" +
         (if (arrow) drawArrow(v.mask, v.bw, v.bh, SHAPE_ATTRS + v.style.shape)
         else
           drawShape(v.shape, v.bw, v.bh, SHAPE_ATTRS + v.style.shape, LINE_ATTRS + v.style.line)) +
         labelSvg(
-          v.label,
+          label,
           v.dx,
           v.dy,
           " class=\"pele-label\"${if (arrow || shapeFilled(v.shape)) inkFill(v.style) else ""}${v.style.text}",

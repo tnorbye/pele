@@ -2,11 +2,12 @@ import { PeleError, enableZoom, render } from 'pele';
 import { editorHighlighting } from '../lib/editor-highlighting';
 import { formatSvg } from '../lib/format-svg';
 import { siteIcon } from '../lib/icons';
-import { readPlaygroundSource } from '../lib/playground-link';
+import { playgroundHref, readPlaygroundLink } from '../lib/playground-link';
 import { mermaidAutocomplete } from './playground-autocomplete';
 import { createPlaygroundEditor } from './playground-editor';
 import { setupPlaygroundColumns } from './playground-columns';
 import { setupPlaygroundCopy } from './playground-copy';
+import { setupArrowKeys } from './playground-keys';
 import { playgroundMath } from './playground-math';
 import { renderMermaid } from './playground-mermaid';
 import { setupPlaygroundSettings } from './playground-settings';
@@ -16,6 +17,7 @@ import { diagnosis, setStatus } from './playground-status';
 import { setupPlaygroundTabs } from './playground-tabs';
 
 type View = 'pele' | 'mermaid' | 'svg' | 'compare';
+type Language = 'mermaid' | 'css';
 
 const wrapStorageKey = 'pele:playground:wrap';
 const renderDelay = 150;
@@ -36,6 +38,7 @@ const writeStorage = (key: string, value: string) => {
 };
 
 const root = document.querySelector<HTMLElement>('.playground')!;
+const inputPanel = document.getElementById('input-panel')!;
 const outputPanel = document.getElementById('output-panel')!;
 const preview = document.getElementById('playground-preview')!;
 const peleOutput = document.getElementById('pele-output')!;
@@ -48,15 +51,33 @@ const samples = JSON.parse(document.getElementById('playground-samples')!.textCo
 const savedWrap = readStorage(wrapStorageKey);
 const initialWrap = savedWrap === 'true' || savedWrap === 'false' ? savedWrap === 'true' : window.matchMedia('(max-width: 760px)').matches;
 
-const linkedSource = readPlaygroundSource(window.location.hash);
-if (linkedSource !== null) document.querySelector<HTMLTextAreaElement>('#playground-input')!.value = linkedSource;
+// The CSS tab starts with every variable at the value the preview uses: the site's theme where
+// it sets one, and Pele's default otherwise.
+const peleDefaults = {
+  bg: '#ffffff', fg: '#1f1f1f', 'fg-on-light': '#1f1f1f', 'fg-on-dark': '#ffffff', muted: '#6e6e6e', line: '#1f1f1f',
+  surface: '#f3f3f3', 'surface-alt': '#e6e6e6', border: '#8a8a8a', accent: '#5b7bd5', critical: '#e45756', error: '#e45756',
+  font: 'sans-serif', 'font-mono': 'monospace', 'title-weight': 'bold', 'heading-weight': 'bold', 'bold-weight': 'bold', radius: '4px',
+  'series-1': '#4c78a8', 'series-2': '#f58518', 'series-3': '#54a24b', 'series-4': '#e45756',
+  'series-5': '#72b7b2', 'series-6': '#eeca3b', 'series-7': '#b279a2', 'series-8': '#9d755d',
+};
+const previewStyle = getComputedStyle(peleOutput);
+const defaultCss = `.pele {\n${Object.entries(peleDefaults)
+  .map(([name, fallback]) => `  --pele-${name}: ${previewStyle.getPropertyValue(`--pele-${name}`).trim() || fallback};\n`)
+  .join('')}}\n`;
+
+const link = readPlaygroundLink(window.location.hash);
+if (link) document.querySelector<HTMLTextAreaElement>('#playground-input')!.value = link.source;
+document.querySelector<HTMLTextAreaElement>('#playground-css')!.value = link?.css || defaultCss;
 
 const input = createPlaygroundEditor('input', 'Mermaid source', [...editorHighlighting('mermaid'), mermaidAutocomplete()], initialWrap);
+const css = createPlaygroundEditor('css', 'CSS for the Pele preview', editorHighlighting('css'), initialWrap);
 const output = createPlaygroundEditor('output', 'SVG source', editorHighlighting('xml'), initialWrap);
-const inputCopy = setupPlaygroundCopy('input', 'Copy source', () => input.value);
-const outputCopy = setupPlaygroundCopy('output', 'Copy SVG', () => output.value);
+let language: Language = 'mermaid';
+const inputCopy = setupPlaygroundCopy('input', () => (language === 'css' ? 'Copy CSS' : 'Copy source'), () => (language === 'css' ? css : input).value);
+const outputCopy = setupPlaygroundCopy('output', () => 'Copy SVG', () => output.value);
 
 let initialSource = input.value;
+let initialCss = css.value;
 let view: View = 'pele';
 let timer: number | undefined;
 let peleStatus: { text: string; error: boolean } = { text: '', error: false };
@@ -107,7 +128,40 @@ function showError(error: unknown) {
   }
 }
 
+// The CSS tab styles only the Pele preview. Rules that a stray closing brace moves out of
+// `@scope` are dropped, and so are rules such as `@property` and `@font-face`, which apply to
+// the whole page even inside it. Browsers without `@scope` get no CSS.
+const previewSheet = new CSSStyleSheet();
+document.adoptedStyleSheets = [...document.adoptedStyleSheets, previewSheet];
+const scopedRules = new Set(['CSSStyleRule', 'CSSNestedDeclarations', 'CSSMediaRule', 'CSSSupportsRule', 'CSSContainerRule']);
+function dropGlobalRules(parent: CSSGroupingRule) {
+  for (let i = parent.cssRules.length - 1; i >= 0; i--) {
+    const rule = parent.cssRules[i];
+    if (!scopedRules.has(rule.constructor.name)) parent.deleteRule(i);
+    else if ('cssRules' in rule) dropGlobalRules(rule as CSSGroupingRule);
+  }
+}
+function applyCss() {
+  previewSheet.replaceSync('CSSScopeRule' in window ? `@scope (#pele-output) {\n:scope {\n${css.value}\n}\n}` : '');
+  while (previewSheet.cssRules.length > 1) previewSheet.deleteRule(1);
+  if (previewSheet.cssRules[0]) dropGlobalRules(previewSheet.cssRules[0] as CSSGroupingRule);
+}
+
+// Labels are measured with the preview's fonts, so text fits its nodes. They are read from the
+// diagram once it is drawn, since the CSS tab can set them there.
+function previewFonts() {
+  const style = getComputedStyle(peleOutput.querySelector(':scope > svg') ?? peleOutput);
+  const font = (name: string): string | undefined => style.getPropertyValue(name).trim() || undefined;
+  return { sans: font('--pele-font'), mono: font('--pele-font-mono') };
+}
+let drawnFonts = '';
+const fontsChanged = () => {
+  const fonts = previewFonts();
+  return `${fonts.sans}\n${fonts.mono}` !== drawnFonts;
+};
+
 let drawnWidth = 0;
+let redrawing = false;
 
 function renderPele() {
   const source = input.value;
@@ -124,14 +178,13 @@ function renderPele() {
     return;
   }
   try {
-    // Labels are measured with the font the preview uses, so text fits its nodes.
     const style = getComputedStyle(peleOutput);
     drawnWidth = peleOutput.clientWidth;
     const maxWidth = drawnWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-    const font = (name: string): string | undefined => style.getPropertyValue(name).trim() || undefined;
+    const fonts = previewFonts();
     const options = {
-      fontFamily: font('--pele-font') ?? style.fontFamily,
-      fontFamilyMono: font('--pele-font-mono'),
+      fontFamily: fonts.sans ?? style.fontFamily,
+      fontFamilyMono: fonts.mono,
       idPrefix: 'pele-',
       maxWidth,
       icons: siteIcon,
@@ -140,6 +193,17 @@ function renderPele() {
     const { result, time } = timed(() => render(source, options));
 
     peleOutput.innerHTML = result.svg;
+    drawnFonts = `${fonts.sans}\n${fonts.mono}`;
+    // Measure again if the new diagram picks up different fonts.
+    if (!redrawing && fontsChanged()) {
+      redrawing = true;
+      try {
+        renderPele();
+      } finally {
+        redrawing = false;
+      }
+      return;
+    }
     zoom.refresh();
     delete peleOutput.dataset.stale;
     output.setValue(formatSvg(result.svg), { reset: false, notify: false });
@@ -225,6 +289,30 @@ function setSource(source: string) {
 
 input.onChange(scheduleRender);
 
+function cssChanged() {
+  applyCss();
+  setStatus(css.status, '');
+  inputCopy.refresh();
+  if (fontsChanged()) scheduleRender();
+}
+function setCss(text: string) {
+  initialCss = text;
+  css.setValue(text, { notify: false });
+  cssChanged();
+}
+css.onChange(cssChanged);
+
+const languageButtons = [...document.querySelectorAll<HTMLButtonElement>('button[data-language]')];
+function setLanguage(next: Language) {
+  language = next;
+  inputPanel.dataset.language = next;
+  languageButtons.forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.language === next)));
+  inputCopy.refresh();
+  void (next === 'css' ? css : input).measure();
+}
+languageButtons.forEach((button) => button.addEventListener('click', () => setLanguage(button.dataset.language as Language)));
+setupArrowKeys(languageButtons);
+
 const viewButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-view]:is(button)')];
 function setView(next: View) {
   view = next;
@@ -234,22 +322,8 @@ function setView(next: View) {
   showOutputStatus();
   void updateMermaid();
 }
-viewButtons.forEach((button, index) => {
-  button.addEventListener('click', () => setView(button.dataset.view as View));
-  button.addEventListener('keydown', (event) => {
-    const forward = getComputedStyle(button).direction === 'rtl' ? 'ArrowLeft' : 'ArrowRight';
-    const backward = forward === 'ArrowLeft' ? 'ArrowRight' : 'ArrowLeft';
-    let next: number;
-    if (event.key === forward) next = (index + 1) % viewButtons.length;
-    else if (event.key === backward) next = (index + viewButtons.length - 1) % viewButtons.length;
-    else if (event.key === 'Home') next = 0;
-    else if (event.key === 'End') next = viewButtons.length - 1;
-    else return;
-    event.preventDefault();
-    viewButtons[next].click();
-    viewButtons[next].focus();
-  });
-});
+viewButtons.forEach((button) => button.addEventListener('click', () => setView(button.dataset.view as View)));
+setupArrowKeys(viewButtons);
 
 const wrapButton = document.querySelector<HTMLButtonElement>('#wrap-lines')!;
 wrapButton.setAttribute('aria-checked', String(initialWrap));
@@ -257,15 +331,21 @@ wrapButton.addEventListener('click', () => {
   const enabled = wrapButton.getAttribute('aria-checked') !== 'true';
   wrapButton.setAttribute('aria-checked', String(enabled));
   input.setWrap(enabled);
+  css.setWrap(enabled);
   output.setWrap(enabled);
   writeStorage(wrapStorageKey, String(enabled));
 });
 
 window.addEventListener('hashchange', () => {
-  const source = readPlaygroundSource(window.location.hash);
-  if (source !== null) setSource(source);
+  const next = readPlaygroundLink(window.location.hash);
+  if (!next) return;
+  setCss(next.css || defaultCss);
+  setSource(next.source);
 });
-document.getElementById('reset-example')!.addEventListener('click', () => setSource(initialSource));
+document.getElementById('reset-example')!.addEventListener('click', () => {
+  setCss(initialCss);
+  setSource(initialSource);
+});
 document.getElementById('clear-playground')!.addEventListener('click', () => {
   input.setValue('', { notify: false });
   renderNow();
@@ -275,6 +355,7 @@ document.querySelectorAll<HTMLButtonElement>('[data-playground-sample]').forEach
     const sample = samples[Number(button.dataset.playgroundSample)];
     if (sample === undefined) return;
     setSource(sample);
+    setLanguage('mermaid');
     document.querySelector<HTMLButtonElement>('[data-playground-tab="input"]')!.click();
   });
 });
@@ -292,6 +373,7 @@ fileInput.addEventListener('change', async () => {
     const text = await file.text();
     if (revision !== fileRevision) return;
     setSource(text.replace(/^﻿/, ''));
+    setLanguage('mermaid');
     document.querySelector<HTMLButtonElement>('[data-playground-tab="input"]')!.click();
   } catch {
     if (revision === fileRevision) setStatus(input.status, `Could not read ${file.name}. Try opening it again.`, 'error');
@@ -302,14 +384,21 @@ input.onChange(() => { fileRevision++; });
 setupPlaygroundColumns();
 setupPlaygroundTabs();
 setupPlaygroundSettings();
-setupPlaygroundShare(() => input.value);
+setupPlaygroundShare(() => playgroundHref(input.value, css.value === defaultCss ? '' : css.value));
 root.querySelectorAll('[data-playground-tab]').forEach((tab) => tab.addEventListener('click', () => {
   void input.measure();
+  void css.measure();
   void output.measure();
 }));
 
+// A font that the CSS tab selects may load only after the diagram is measured with a fallback.
+document.fonts.addEventListener('loadingdone', () => {
+  if (css.value !== defaultCss && input.value.trim()) scheduleRender();
+});
+
+applyCss();
 void document.fonts.ready.then(async () => {
   renderNow();
-  await Promise.all([input.measure(), output.measure()]);
+  await Promise.all([input.measure(), css.measure(), output.measure()]);
   requestAnimationFrame(() => root.dispatchEvent(new Event('playground-ready')));
 });

@@ -1,4 +1,4 @@
-// Ported from Pele src/svg/ink.ts @ bdbad5df4dea13b9a14a83a92aed62c4769e49f5
+// Ported from Pele src/svg/ink.ts @ 3a2f075ee0c3d914f0fad3545fc0f193693975ac
 // Copyright (c) 2026 kepano, MIT License.
 package pele.svg
 
@@ -89,6 +89,17 @@ private fun List<String>.jsSliceList(from: Int, to: Int): List<String> =
   subList(minOf(from, size), minOf(to, size))
 
 private val RE_ANY = JsRegExp(".", "g")
+
+// A hex color or one of CSS's named colors.
+fun plainColor(raw: String): Boolean {
+  val value = raw.jsTrim().lowercase()
+  val name = value.jsReplace("grey", "gray")
+  return RE_HEX.test(value) ||
+    name in DARK ||
+    name in LIGHT ||
+    value == "transparent" ||
+    value == "currentcolor"
+}
 
 // Luminance and alpha; named colors use 0 or 1 to preserve the contrast choice.
 private fun color(raw: String): DoubleArray? {

@@ -9,7 +9,7 @@ group = "pele"
 
 // The upstream Pele version this ports (PELE_VERSION in Pele.kt), plus our own revision counter
 // for releases of the port between upstream versions: 1.12.0.1, 1.12.0.2, ... See UPDATE.md.
-version = "1.12.0.1"
+version = "1.13.0"
 
 repositories { mavenCentral() }
 

@@ -1,4 +1,4 @@
-// Ported from Pele src/diagrams/quadrant/render.ts @ bdbad5df4dea13b9a14a83a92aed62c4769e49f5
+// Ported from Pele src/diagrams/quadrant/render.ts @ 3a2f075ee0c3d914f0fad3545fc0f193693975ac
 // Copyright (c) 2026 kepano, MIT License.
 package pele.diagrams.quadrant
 
@@ -35,12 +35,25 @@ private fun length(config: Config, key: String, fallback: Double, max: Double): 
   return if (value is Double && value >= 0) minOf(value, max) else fallback
 }
 
+// Mermaid's quadrantChart font size keys; without them the sizes follow fontSize.
+private fun textSize(config: Config, key: String, fallback: Double): Double {
+  val value = setting(config, key)
+  return if (value is Double && value.isFinite()) minOf(72.0, maxOf(4.0, value)) else fallback
+}
+
 private fun hex(color: String): String = if (color.startsWith("#")) color else "#$color"
 
 fun renderQuadrant(model: QuadrantModel, config: Config, options: RenderOptions): Rendered {
   val size = options.fontSize ?: 16.0
-  val axisSize = jsRound(size * 0.875)
-  val pointSize = jsRound(size * 0.75)
+  val titleSize = textSize(config, "titleFontSize", size)
+  val quadrantSize = textSize(config, "quadrantLabelFontSize", size)
+  val xAxisSize = textSize(config, "xAxisLabelFontSize", jsRound(size * 0.875))
+  val yAxisSize = textSize(config, "yAxisLabelFontSize", jsRound(size * 0.875))
+  val pointSize = textSize(config, "pointLabelFontSize", jsRound(size * 0.75))
+  // Sizes that differ from the one a label inherits.
+  val sizeAttr = { own: Double, inherited: Double ->
+    if (own == inherited) "" else " font-size=\"${jsStr(own)}\""
+  }
   val measurer = options.measurer ?: defaultMeasurer(options.fontFamily, options.fontFamilyMono)
   val natural = jsRound(maxOf(100.0, length(config, "chartWidth", 500.0, 4000.0)))
   val width = jsRound(capWidth(options, natural, 280.0))
@@ -56,7 +69,7 @@ fun renderQuadrant(model: QuadrantModel, config: Config, options: RenderOptions)
   }
 
   val title =
-    layoutLabel(model.title, false, measurer, size, maxOf(width - 2 * outer, 40.0), Style.Bold)
+    layoutLabel(model.title, false, measurer, titleSize, maxOf(width - 2 * outer, 40.0), Style.Bold)
   val titlePad = length(config, "titlePadding", 10.0, 200.0)
   val titleSpace = if (title.height > 0) title.height + titlePad else 0.0
 
@@ -68,14 +81,14 @@ fun renderQuadrant(model: QuadrantModel, config: Config, options: RenderOptions)
 
   val side = width - 2 * outer
   val xLeft =
-    label(model.xAxisLeft, axisSize, if (model.xAxisRight != null) side / 2 - 16 else side)
-  val xRight = label(model.xAxisRight, axisSize, side / 2 - 16)
+    label(model.xAxisLeft, xAxisSize, if (model.xAxisRight != null) side / 2 - 16 else side)
+  val xRight = label(model.xAxisRight, xAxisSize, side / 2 - 16)
   val xHeight = maxOf(xLeft.height, xRight.height)
   val xSpace = if (hasX) xHeight + xPad else 0.0
   val tall = height - 2 * outer - titleSpace - xSpace
   val yBottom =
-    label(model.yAxisBottom, axisSize, if (model.yAxisTop != null) tall / 2 - 16 else tall)
-  val yTop = label(model.yAxisTop, axisSize, tall / 2 - 16)
+    label(model.yAxisBottom, yAxisSize, if (model.yAxisTop != null) tall / 2 - 16 else tall)
+  val yTop = label(model.yAxisTop, yAxisSize, tall / 2 - 16)
   val yHeight = maxOf(yBottom.height, yTop.height)
   val ySpace = if (hasY) yHeight + yPad else 0.0
 
@@ -122,7 +135,7 @@ fun renderQuadrant(model: QuadrantModel, config: Config, options: RenderOptions)
   for (k in 0 until 4) {
     val x = if (k == 0 || k == 3) left + w - tileW else left
     val y = if (k < 2) top else top + h - tileH
-    val text = label(model.quadrants[k], size, tileW - 16)
+    val text = label(model.quadrants[k], quadrantSize, tileW - 16)
     val cx = x + tileW / 2
     val cy = if (hasPoints) y + textTop + text.height / 2 else y + tileH / 2
     taken.add(cx - text.width / 2)
@@ -132,7 +145,12 @@ fun renderQuadrant(model: QuadrantModel, config: Config, options: RenderOptions)
     quadrants +=
       "<g class=\"pele-quadrant\" data-id=\"${k + 1}\">" +
         "<rect x=\"${num(x)}\" y=\"${num(y)}\" width=\"${num(tileW)}\" height=\"${num(tileH)}\"$ROUNDED/>" +
-        labelSvg(text, cx, cy, " class=\"pele-label\" fill=\"var(--_fg)\" stroke=\"none\"") +
+        labelSvg(
+          text,
+          cx,
+          cy,
+          " class=\"pele-label\"${sizeAttr(quadrantSize, size)} fill=\"var(--_fg)\" stroke=\"none\"",
+        ) +
         "</g>"
   }
 
@@ -147,7 +165,7 @@ fun renderQuadrant(model: QuadrantModel, config: Config, options: RenderOptions)
     val x = if (yRight) left + w + yPad + yHeight / 2 else left - yPad - yHeight / 2
     val turned = { text: Label, y: Double ->
       if (text.height > 0)
-        "<g transform=\"translate(${num(x)},${num(y)}) rotate(-90)\">${labelSvg(text, 0.0, 0.0, "")}</g>"
+        "<g transform=\"translate(${num(x)},${num(y)}) rotate(-90)\"${sizeAttr(yAxisSize, xAxisSize)}>${labelSvg(text, 0.0, 0.0, "")}</g>"
       else ""
     }
     axes +=
@@ -180,7 +198,8 @@ fun renderQuadrant(model: QuadrantModel, config: Config, options: RenderOptions)
         cx,
         cy,
         r + (if (!strokeWidth.isNullOrEmpty()) minOf(jsParseInt(strokeWidth), 400.0) / 2 else 0.0),
-        label(point.text, pointSize, 200.0),
+        // Mermaid keeps point labels on one line; wrap only what is wider than the plot.
+        label(point.text, pointSize, w),
       )
     )
     circles.add(
@@ -276,11 +295,11 @@ fun renderQuadrant(model: QuadrantModel, config: Config, options: RenderOptions)
       title,
       width / 2,
       titlePad / 2 + title.height / 2,
-      " class=\"pele-title\" font-weight=\"var(--_tw)\"",
+      " class=\"pele-title\"${sizeAttr(titleSize, size)} font-weight=\"var(--_tw)\"",
     ) +
       "<g class=\"pele-quadrants\" fill=\"var(--_s)\" stroke=\"var(--_b)\">$quadrants</g>" +
       (if (axes.isNotEmpty())
-        "<g class=\"pele-axis-labels\" font-size=\"${jsStr(axisSize)}\" fill=\"var(--_m)\">$axes</g>"
+        "<g class=\"pele-axis-labels\" font-size=\"${jsStr(xAxisSize)}\" fill=\"var(--_m)\">$axes</g>"
       else "") +
       (if (dots.size > 0) {
         "<g class=\"pele-points\" fill=\"$fill\">${circles.reversed().joinToString("")}</g>" +

@@ -1,4 +1,4 @@
-// Ported from Pele src/layout/layered.ts @ bdbad5df4dea13b9a14a83a92aed62c4769e49f5
+// Ported from Pele src/layout/layered.ts @ 3a2f075ee0c3d914f0fad3545fc0f193693975ac
 // Copyright (c) 2026 kepano, MIT License.
 package pele.layout
 
@@ -1038,6 +1038,8 @@ fun rank(nodes: List<LNode>, edges: List<LEdge>, step: Int) {
   }
 
   val r = IntArray(n)
+  // Start ports go above every node later, so they don't push their targets down a rank.
+  for (i in 0 until n) if (nodes[i].kind == Kind.StartPort) r[i] = -step
   val indeg = IntArray(n)
   for (i in 0 until n) indeg[i] = inStart[i + 1] - inStart[i]
   val topo = IntArray(n)

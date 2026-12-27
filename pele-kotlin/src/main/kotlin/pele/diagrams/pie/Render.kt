@@ -1,4 +1,4 @@
-// Ported from Pele src/diagrams/pie/render.ts @ bdbad5df4dea13b9a14a83a92aed62c4769e49f5
+// Ported from Pele src/diagrams/pie/render.ts @ 3a2f075ee0c3d914f0fad3545fc0f193693975ac
 // Copyright (c) 2026 kepano, MIT License.
 package pele.diagrams.pie
 
@@ -20,6 +20,7 @@ import pele.svg.escText
 import pele.svg.labelSvg
 import pele.svg.num
 import pele.svg.seriesColor
+import pele.svg.seriesInkFill
 import pele.svg.svgDocument
 import pele.text.Label
 import pele.text.Style
@@ -177,7 +178,7 @@ private fun draw(
     } else {
       val r = radius * textPosition
       labels.append(
-        "<text x=\"${num(sin(mid) * r)}\" y=\"${num(-cos(mid) * r + small * 0.35)}\">$text</text>"
+        "<text x=\"${num(sin(mid) * r)}\" y=\"${num(-cos(mid) * r + small * 0.35)}\"${seriesInkFill(index)}>$text</text>"
       )
     }
     angle = end

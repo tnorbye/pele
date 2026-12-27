@@ -1,4 +1,4 @@
-// Ported from Pele src/core.ts @ bdbad5df4dea13b9a14a83a92aed62c4769e49f5
+// Ported from Pele src/core.ts @ 3a2f075ee0c3d914f0fad3545fc0f193693975ac
 // Copyright (c) 2026 kepano, MIT License.
 package pele
 
@@ -6,6 +6,8 @@ import java.util.concurrent.ConcurrentHashMap
 import pele.diagrams.all
 import pele.js.jsOrdered
 import pele.js.jsString
+import pele.svg.palette
+import pele.svg.withPalette
 import pele.text.decodeEntities
 import pele.text.withIcons
 import pele.text.withMath
@@ -215,9 +217,15 @@ private fun renderParsed(parsed: Parsed, options: RenderOptions): RenderResult {
     if (resolve != null) { name -> resolve(decodeEntities(name)) } else null
   val rendered =
     tagErrors(Detected(type, mermaidType)) {
-      withMath(if (diagram.math) options.math else null) {
-        withIcons(icons) {
-          diagram.render(parsed.model, config, options.copy(responsive = responsive, icons = icons))
+      withPalette(palette(type, config)) {
+        withMath(if (diagram.math) options.math else null) {
+          withIcons(icons) {
+            diagram.render(
+              parsed.model,
+              config,
+              options.copy(responsive = responsive, icons = icons),
+            )
+          }
         }
       }
     }

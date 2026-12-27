@@ -1,4 +1,4 @@
-// Ported from Pele src/diagrams/treemap/render.ts @ bdbad5df4dea13b9a14a83a92aed62c4769e49f5
+// Ported from Pele src/diagrams/treemap/render.ts @ 3a2f075ee0c3d914f0fad3545fc0f193693975ac
 // Copyright (c) 2026 kepano, MIT License.
 package pele.diagrams.treemap
 
@@ -25,6 +25,8 @@ import pele.svg.num
 import pele.svg.resolveStyle
 import pele.svg.rounded
 import pele.svg.seriesColor
+import pele.svg.seriesInkFill
+import pele.svg.setsFill
 import pele.svg.svgDocument
 import pele.text.Style
 import pele.text.decodeEntities
@@ -139,7 +141,7 @@ fun renderTreemap(model: TreemapModel, config: Config, options: RenderOptions): 
     // Inline font sizes override SVG attributes, so truncate instead of shrinking.
     val fixed = style.fontSize
     val textStyle = (if (style.bold) Style.Bold else 0) or (if (style.italic) Style.Italic else 0)
-    val ink = inkFill(style)
+    val ink = if (setsFill(style.shape)) inkFill(style) else seriesInkFill(b.series)
 
     if (node.children != null) {
       var text = ""
