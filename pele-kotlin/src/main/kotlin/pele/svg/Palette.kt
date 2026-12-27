@@ -5,6 +5,7 @@ package pele.svg
 import pele.Config
 import pele.isRecord
 import pele.js.JsRegExp
+import pele.js.ThreadScoped
 import pele.js.jsMatchAll
 import pele.js.jsSlice
 import pele.js.jsTrim
@@ -127,22 +128,14 @@ fun palette(type: String, config: Config): Palette {
 }
 
 // PORT: isolate dynamic palette scope between concurrent renders, preserving nested calls.
-private val current = ThreadLocal.withInitial { NONE }
+private val current = ThreadScoped<Palette>()
 
-fun <T> withPalette(next: Palette, run: () -> T): T {
-  val outer = current.get()
-  current.set(next)
-  try {
-    return run()
-  } finally {
-    current.set(outer)
-  }
-}
+fun <T> withPalette(next: Palette, run: () -> T): T = current.with(next, run)
 
-fun paletteStyle(): String = current.get().style
+fun paletteStyle(): String = (current.get() ?: NONE).style
 
 // A fill for a label on the series color, when the palette sets one that needs it.
 fun seriesInkFill(index: Int): String {
-  val color = current.get().inks.getOrNull(((index % SLOTS) + SLOTS) % SLOTS)
+  val color = (current.get() ?: NONE).inks.getOrNull(((index % SLOTS) + SLOTS) % SLOTS)
   return if (!color.isNullOrEmpty()) " fill=\"$color\"" else ""
 }

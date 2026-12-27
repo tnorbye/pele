@@ -22,6 +22,7 @@ import pele.diagrams.common.titleBefore
 import pele.diagrams.common.titleValue
 import pele.diagrams.common.tokenize
 import pele.js.JsRegExp
+import pele.js.ThreadScoped
 import pele.js.charCodeAt
 import pele.js.jsNumber
 
@@ -59,7 +60,7 @@ private class LexState {
   var lastBrace = -2
 }
 
-private val lexState: ThreadLocal<LexState> = ThreadLocal.withInitial { LexState() }
+private val lexState = ThreadScoped<LexState>()
 
 private fun digits(src: String, at: Int): Int {
   var end = at
@@ -74,7 +75,7 @@ private fun digits(src: String, at: Int): Int {
 // The NUMBER pattern without its backtracking. As a regular expression it reads to the end of a
 // run of digits from every position in the run, which is quadratic for a long run of zeros.
 private fun matchNumber(src: String, at: Int, previous: Int): Int {
-  val state = lexState.get()
+  val state = lexState.get()!!
   if (at < state.runFrom || at >= state.runEnd) {
     state.runFrom = at
     state.runEnd = digits(src, at)
@@ -99,7 +100,7 @@ private val RE_BLOCK = JsRegExp("""[\t ]*accDescr\s*{""", "y")
 // In the other grammars an `accDescr {` that never closes ends the lexing. Here `accDescr` is
 // also a name and `{` a token, so each unclosed one would read to the end of the text again.
 private fun matchAccDescr(src: String, at: Int, previous: Int): Int {
-  val state = lexState.get()
+  val state = lexState.get()!!
   RE_BLOCK.lastIndex = at
   if (RE_BLOCK.test(src)) {
     if (state.lastBrace == -2) state.lastBrace = src.lastIndexOf('}')
@@ -209,13 +210,8 @@ class RadarAst(
   val options: MutableList<OptionAst> = ArrayList(),
 )
 
-fun lexRadar(src: String): Tokens {
-  val state = lexState.get()
-  state.runFrom = 0
-  state.runEnd = 0
-  state.lastBrace = -2
-  return tokenize(src, RADAR_TOKENS, "radar")
-}
+fun lexRadar(src: String): Tokens =
+  lexState.with(LexState()) { tokenize(src, RADAR_TOKENS, "radar") }
 
 fun parseRadar(src: String): RadarAst {
   val r = Reader(lexRadar(src), RADAR_TOKENS, "radar")

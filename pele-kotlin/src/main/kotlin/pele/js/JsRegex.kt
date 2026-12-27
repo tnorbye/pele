@@ -1,6 +1,7 @@
 // PORT: JVM-only helper with no upstream counterpart (see UPDATE.md).
 package pele.js
 
+import java.lang.ref.WeakReference
 import java.util.regex.Matcher
 import java.util.regex.Pattern
 
@@ -313,16 +314,18 @@ class JsRegExp(val source: String, val flags: String = "") {
 
   private val fold = foldFor(flags)
 
-  // The folded form of the last input, per thread: tokenizers match one input at many positions.
-  private val folded = if (fold == null) null else ThreadLocal<Pair<String, String>?>()
+  // The last input and its folded form, per thread: tokenizers match one input at many positions.
+  // Weak, so that an idle thread doesn't keep diagram text, and an array rather than a Pair, whose
+  // class would keep a host's class loader alive.
+  private val folded = if (fold == null) null else ThreadLocal<WeakReference<Array<String>>?>()
 
   private fun subject(input: String): String {
     val fold = fold ?: return input
     val cache = folded!!
-    val last = cache.get()
-    if (last != null && last.first === input) return last.second
+    val last = cache.get()?.get()
+    if (last != null && last[0] === input) return last[1]
     val result = foldInput(input, fold)
-    cache.set(input to result)
+    cache.set(WeakReference(arrayOf(input, result)))
     return result
   }
 

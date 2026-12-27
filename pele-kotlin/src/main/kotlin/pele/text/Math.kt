@@ -4,29 +4,22 @@ package pele.text
 
 import pele.MathMarkup
 import pele.MathResolver
+import pele.js.ThreadScoped
 import pele.js.jsStr
 
 // PORT: per-thread state, as renders may run concurrently.
 private class MathState(var resolver: MathResolver?, val found: MutableMap<String, MathMarkup?>)
 
-private val state = ThreadLocal.withInitial { MathState(null, HashMap()) }
+private val state = ThreadScoped<MathState>()
 
-fun <T> withMath(math: MathResolver?, run: () -> T): T {
-  val outer = state.get()
-  state.set(MathState(math, HashMap()))
-  try {
-    return run()
-  } finally {
-    state.set(outer)
-  }
-}
+fun <T> withMath(math: MathResolver?, run: () -> T): T = state.with(MathState(math, HashMap()), run)
 
-fun mathActive(): Boolean = state.get().resolver != null
+fun mathActive(): Boolean = state.get()?.resolver != null
 
 private fun valid(size: Double): Boolean = !size.isNaN() && !size.isInfinite() && size > 0
 
 fun typeset(tex: String, size: Double): MathMarkup? {
-  val s = state.get()
+  val s = state.get() ?: return null
   val resolver = s.resolver ?: return null
   val key = jsStr(size) + "\n" + tex
   if (s.found.containsKey(key)) return s.found[key]
@@ -39,7 +32,7 @@ fun typeset(tex: String, size: Double): MathMarkup? {
 // Match Mermaid: diagram titles stay plain text.
 fun <T> withoutMath(run: () -> T): T {
   val s = state.get()
-  if (s.resolver == null) return run()
+  if (s?.resolver == null) return run()
   val outer = s.resolver
   s.resolver = null
   try {
