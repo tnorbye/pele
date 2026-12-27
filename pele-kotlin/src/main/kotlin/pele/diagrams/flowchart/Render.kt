@@ -1,4 +1,5 @@
 // Ported from Pele src/diagrams/flowchart/render.ts @ 3a2f075ee0c3d914f0fad3545fc0f193693975ac
+// Includes backports; see BACKPORTS.md.
 // Copyright (c) 2026 kepano, MIT License.
 package pele.diagrams.flowchart
 
@@ -177,7 +178,7 @@ private fun draw(
   val wrapWidth =
     min(
       numberOption(flow, "wrappingWidth", 200.0),
-      if (variant != null && tight) 100.0 else Double.POSITIVE_INFINITY,
+      if (tight) 100.0 else Double.POSITIVE_INFINITY,
     )
   val pad = options.padding ?: 8.0
   val icons = options.icons
@@ -205,7 +206,7 @@ private fun draw(
           markdown,
           measurer,
           fontSize,
-          if (variant != null && tight) max(80.0, titleRoom(options) / 2) else 4000.0,
+          if (tight) max(80.0, titleRoom(options) / 2) else 4000.0,
           textStyle,
         )
       view = NodeView(node, style, label, "group", 0.0, 0.0, 0.0, 0)

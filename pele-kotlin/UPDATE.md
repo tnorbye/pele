@@ -2,7 +2,7 @@
 
 `pele-kotlin` is a file-by-file port of Pele's `src/`. For the same input and options it must produce
 **byte-for-byte the same SVG** (and the same `width`, `height`, `links`, `type`, or the same `PeleError`
-code and message) as upstream at the commit it is based on. This document is the procedure for moving
+code and message) as the pinned TypeScript oracle, including any recorded backports. This document is the procedure for moving
 it to a newer upstream commit.
 
 ## Current baseline
@@ -11,15 +11,18 @@ it to a newer upstream commit.
 |---|---|
 | Upstream commit | `3a2f075ee0c3d914f0fad3545fc0f193693975ac` (2026-10-30, "Release: 1.13.0") |
 | Upstream version | `1.13.0` (`package.json`) |
+| Source oracle tree | `bcd5a9082e1a25540ff183b122178285cdb4a9e5` (`src/` of 1.13.0 plus [backports](BACKPORTS.md)) |
+| Kotlin version | `1.13.0.1` |
 
-The baseline is recorded in three places, which must always agree:
-
-1. `PELE_UPSTREAM_COMMIT` and `PELE_VERSION` in `src/main/kotlin/pele/Pele.kt`.
-2. The header of every ported file: `// Ported from Pele src/<path>.ts @ <commit>`.
-3. The table above, and the fork note at the top of the repository's `README.md`.
+`PELE_UPSTREAM_COMMIT` and `PELE_VERSION` identify the upstream baseline. `PELE_SOURCE_TREE`
+is the git tree hash of the TypeScript `src/` the port matches, including the exact PR backports in
+[BACKPORTS.md](BACKPORTS.md); `git rev-parse <commit>:src` prints it. Ported file headers name the
+upstream commit, with an `Includes backports` line below it in files a backport changed. Keep these constants,
+this table, BACKPORTS.md, and the fork note in the repository's README consistent.
 
 `scripts/generate_goldens.mjs` refuses to run unless the bundle's version, `package.json` and
-`PELE_VERSION` agree. It warns when `src/` differs from `PELE_UPSTREAM_COMMIT`.
+`PELE_VERSION` agree. It also refuses a `dist/` bundle that isn't built from the current `src/`, and
+warns when `src/` differs from `PELE_SOURCE_TREE`.
 
 ## Prerequisites
 
@@ -27,7 +30,8 @@ The baseline is recorded in three places, which must always agree:
 - Node 24 and npm, to build the upstream bundle and regenerate the goldens and oracles.
 
 Commands below run from the repo root unless they start with `./gradlew` or `scripts/`, which run in
-`pele-kotlin/`.
+`pele-kotlin/`. To paste them into zsh, first run `setopt interactivecomments`; without it, zsh
+doesn't treat `#` as a comment.
 
 ## Procedure
 
@@ -37,17 +41,28 @@ The port lives inside the Pele repo, so "upstream" is this repo's own history. M
 moving to (usually the latest `main`, or a release tag) into the branch that has the port, and note it:
 
 ```sh
-OLD=$(grep -o 'PELE_UPSTREAM_COMMIT = "[0-9a-f]*"' pele-kotlin/src/main/kotlin/pele/Pele.kt | grep -o '[0-9a-f]\{40\}')
+pin() { grep -o "$1 = \"[0-9a-f]*\"" pele-kotlin/src/main/kotlin/pele/Pele.kt | grep -o '[0-9a-f]\{40\}'; }
+OLD=$(pin PELE_UPSTREAM_COMMIT)
+OLD_SRC=$(pin PELE_SOURCE_TREE)
 NEW=$(git rev-parse <target>)
 ```
+
+`OLD_SRC` is `src/` alone, including the backports.
+
+Check [BACKPORTS.md](BACKPORTS.md) before merging: a release may not include all selected fixes.
+For any retained backports, apply and commit them to TypeScript first. `NEW` is then that commit,
+and the upstream release commit is recorded separately.
 
 ### 2. See what changed
 
 ```sh
-git diff --stat $OLD $NEW -- src tests package.json
-git diff $OLD $NEW -- src             # every hunk that needs porting
-git diff --name-status $OLD $NEW -- src   # added (A), deleted (D) and renamed (R) files
+git diff --stat $OLD $NEW -- tests package.json
+git diff $OLD_SRC "${NEW}:src"
+git diff --name-status $OLD_SRC "${NEW}:src"
 ```
+
+The second command shows every hunk that needs porting, with paths relative to `src/`. The third lists
+added (A), deleted (D) and renamed (R) files.
 
 - **`src/` changes** have to be ported. Because the mapping is one file per file, with the same
   declaration order and comments, each hunk lands in the same place in the matching `.kt` file.
@@ -76,10 +91,20 @@ When every hunk is ported, record the new baseline:
 
 ```sh
 cd pele-kotlin
-# Every ported file is now in sync with NEW, so bump all headers at once.
-grep -rl "@ $OLD" src scripts | xargs sed -i '' "s/@ $OLD/@ $NEW/"   # GNU sed: -i without ''
-# Update PELE_UPSTREAM_COMMIT (and PELE_VERSION if package.json changed) in src/main/kotlin/pele/Pele.kt,
-# the "Current baseline" table in this file, and the fork note in the top-level README.md.
+# Every ported file is now in sync, so bump all headers at once to the upstream release commit.
+# Keep the `Includes backports` header line only in files that retained backports change.
+python3 - <upstream release commit> <<'PYHEAD'
+from pathlib import Path
+import re, sys
+for directory in (Path("src"), Path("scripts")):
+    for path in directory.rglob("*"):
+        if path.is_file() and path.suffix in (".kt", ".py"):
+            text = path.read_text()
+            path.write_text(re.sub(r"(?<= @ )[0-9a-f]{40}", sys.argv[1], text))
+PYHEAD
+# Set PELE_SOURCE_TREE to the output of `git rev-parse "${NEW}:src"`, PELE_UPSTREAM_COMMIT to the
+# upstream release commit, and PELE_VERSION to package.json's version in src/main/kotlin/pele/Pele.kt.
+# Update the baseline table, BACKPORTS.md, and both READMEs.
 ```
 
 ### 4. Build the upstream bundle
@@ -148,7 +173,8 @@ To publish a jar, set `version` in `build.gradle.kts` and push a `kotlin-v<versi
 `.github/workflows/kotlin.yml` tests, builds, attests and releases it. The version is the upstream
 version the port is based on, plus a fourth number counting releases of the port in between:
 `1.12.0` was the first release for upstream 1.12.0, then `1.12.0.1`, `1.12.0.2`, and so on. After
-moving to a new upstream version, release it as that version alone (`1.13.0`). Maven and Gradle
+moving to a new upstream version, release it as that version alone (`1.13.0`), unless it includes
+backports: then start at `.1` (`1.13.0.1`), since it isn't plain upstream. Maven and Gradle
 sort the extra number after the upstream version and before the next one. Don't use a `-suffix`:
 SemVer and Gradle treat it as a pre-release, older than the plain version.
 

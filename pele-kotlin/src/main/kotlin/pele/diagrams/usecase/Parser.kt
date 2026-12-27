@@ -178,7 +178,9 @@ private class UsecaseParser(val src: String, tokens: Tokens) {
     )
   }
 
-  fun generatedId(label: String): String = label.jsReplace(RE_NON_WORD, "_")
+  // PORT: JS /\W/g replaces each UTF-16 unit; Java may match a surrogate pair together.
+  fun generatedId(label: String): String =
+    label.jsReplace(RE_NON_WORD) { "_".repeat(it.value.length) }
 
   // An unquoted label runs to the next delimiter and is taken from the source as written.
   fun label(): DraftLabel {

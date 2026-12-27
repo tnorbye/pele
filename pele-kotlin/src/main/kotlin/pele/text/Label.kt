@@ -1,4 +1,5 @@
 // Ported from Pele src/text/label.ts @ 3a2f075ee0c3d914f0fad3545fc0f193693975ac
+// Includes backports; see BACKPORTS.md.
 // Copyright (c) 2026 kepano, MIT License.
 package pele.text
 
@@ -190,6 +191,42 @@ private class Open(
 
 private val RE_WORD = JsRegExp("""\w""")
 
+// Markdown characters a backslash writes literally, as marked does for these labels.
+private val ESCAPABLE = setOf('*', '_', '\\')
+
+private class Marker(val len: Int, val opens: Boolean, val closes: Boolean)
+
+// The emphasis marker run at i: one or two of the same character, and whether it can open or close.
+// `_` inside a word does neither.
+private fun marker(source: String, i: Int): Marker {
+  val ch = source[i]
+  val len = if (source.getOrNull(i + 1) == ch) 2 else 1
+  val prev = if (i > 0) source[i - 1].toString() else " "
+  val next = if (i + len < source.length) source[i + len].toString() else " "
+  val wordy = ch == '_' && RE_WORD.test(prev) && RE_WORD.test(next)
+  return Marker(len, !wordy && next.jsTrim() != "", !wordy && prev.jsTrim() != "")
+}
+
+// Whether the opener at i has a closer of its kind later on the line. A closer pairs with the
+// nearest opener before it, so another opener of the kind on the way claims it first.
+private fun hasCloser(source: String, i: Int, len: Int): Boolean {
+  val ch = source[i]
+  var j = i + len
+  while (j < source.length) {
+    if (source[j] == '\\' && source.getOrNull(j + 1) in ESCAPABLE) {
+      j += 2
+    } else if (source[j] != ch) {
+      j++
+    } else {
+      val run = marker(source, j)
+      if (run.len == len && run.closes) return true
+      if (run.len == len && run.opens) return false
+      j += run.len
+    }
+  }
+  return false
+}
+
 // Splits inline HTML and, for markdown labels, emphasis markers into styled spans.
 private fun inline(
   line: MutableList<Span>,
@@ -237,26 +274,26 @@ private fun inline(
           continue
         }
       }
+    } else if (markdown && ch == '\\' && source.getOrNull(i + 1) in ESCAPABLE) {
+      text.append(source[i + 1])
+      i += 2
+      continue
     } else if (markdown && (ch == '*' || ch == '_')) {
-      val double = i + 1 < n && source[i + 1] == ch
-      val bit = if (double) Style.Bold else Style.Italic
-      val len = if (double) 2 else 1
+      val run = marker(source, i)
+      val bit = if (run.len == 2) Style.Bold else Style.Italic
       val opening = (marked and bit) == 0
-      val prev = if (i > 0) source[i - 1].toString() else " "
-      val next = if (i + len < n) source[i + len].toString() else " "
-      val canOpen =
-        opening &&
-          next.jsTrim() != "" &&
-          source.indexOf(if (double) "$ch$ch" else "$ch", i + len) != -1
-      val canClose = !opening && prev.jsTrim() != ""
-      val wordy = ch == '_' && RE_WORD.test(prev) && RE_WORD.test(next)
-      if ((canOpen || canClose) && !wordy) {
+      val canOpen = opening && run.opens && hasCloser(source, i, run.len)
+      val canClose = !opening && run.closes
+      if (canOpen || canClose) {
         flush()
         marked = if (canOpen) marked or bit else marked and bit.inv()
         style = if (canOpen) style or bit else (style and bit.inv()) or (base and bit)
-        i += len
-        continue
+      } else {
+        // The whole run is text, so the second `*` of a stray `**` cannot close an italic.
+        text.append(source.jsSlice(i, i + run.len))
       }
+      i += run.len
+      continue
     }
     text.append(ch)
     i++

@@ -4,8 +4,9 @@
 > **This is a fork of [obsidianmd/pele](https://github.com/obsidianmd/pele).** It tracks upstream at
 > commit [`3a2f075`](https://github.com/obsidianmd/pele/commit/3a2f075ee0c3d914f0fad3545fc0f193693975ac)
 > (version 1.13.0) and adds [`pele-kotlin/`](pele-kotlin/), a pure Kotlin/JVM port that renders the same
-> SVG, byte for byte. Apart from this note, `pele-kotlin/` and `.github/workflows/kotlin.yml`, everything
-> is upstream as-is. Jars are built and tested by [the Kotlin workflow](.github/workflows/kotlin.yml) and published on
+> SVG, byte for byte, against that baseline plus the three fixes listed in
+> [`pele-kotlin/BACKPORTS.md`](pele-kotlin/BACKPORTS.md). The port is version 1.13.0.1. Apart from those
+> backports, this note, `pele-kotlin/` and `.github/workflows/kotlin.yml`, everything is upstream as-is. Jars are built and tested by [the Kotlin workflow](.github/workflows/kotlin.yml) and published on
 > the [releases page](../../releases).
 
 Pele renders [Mermaid](https://mermaid.js.org) diagrams to SVG. It is small, synchronous, has no runtime dependencies, and uses CSS variables for colors and fonts.

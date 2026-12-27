@@ -10,6 +10,33 @@ import pele.text.metricsMeasurer
 
 class PeleTest {
   @Test
+  fun stateInternalLinksRespectHostOptions() {
+    fun source(name: String) =
+      "stateDiagram-v2\n state \"$name\" as a\n a : Description\n a --> b\n class a internal-link;"
+    val decoded = render(source("Test &amp; Link"))
+    assertEquals(listOf(LinkInfo("a", "Test & Link", true)), decoded.links)
+    assertTrue(
+      decoded.svg.contains(
+        "<a class=\"internal-link\" href=\"Test &amp; Link\" rel=\"noopener\" data-href=\"Test &amp; Link\">"
+      )
+    )
+    val custom =
+      render(
+        source("obsidian://open?vault=x"),
+        RenderOptions(linkSchemes = listOf("obsidian"), linkRel = "noreferrer"),
+      )
+    assertEquals(listOf(LinkInfo("a", "obsidian://open?vault=x", true)), custom.links)
+    assertTrue(custom.svg.contains(" href=\"obsidian://open?vault=x\" rel=\"noreferrer\""))
+    val disabled = render(source("Test Link"), RenderOptions(links = false))
+    assertTrue(disabled.links.isEmpty())
+    assertTrue(!disabled.svg.contains("<a "))
+    val unsafe = render(source("#106;avascript:alert(1)"))
+    assertEquals(listOf(LinkInfo("a", "javascript:alert(1)", true)), unsafe.links)
+    assertTrue(unsafe.svg.contains("<a class=\"internal-link\" data-href=\"javascript:alert(1)\">"))
+    assertTrue(!unsafe.svg.contains(" href=\"javascript:"))
+  }
+
+  @Test
   fun palettesSurviveNestedRendersAndFailures() {
     val source = "pie\n\"A\": 1\n\"B\": 2"
     fun options(color: String) =

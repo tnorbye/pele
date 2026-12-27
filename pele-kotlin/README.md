@@ -2,7 +2,8 @@
 
 A native Kotlin/JVM port of [Pele](../README.md), the Mermaid-to-SVG renderer, with no dependencies
 beyond the Kotlin standard library. For the same input and options, it produces the same SVG, byte for byte,
-as upstream Pele at the pinned commit (see `PELE_UPSTREAM_COMMIT` in `src/main/kotlin/pele/Pele.kt`).
+as the pinned TypeScript oracle (see `PELE_SOURCE_TREE` in `src/main/kotlin/pele/Pele.kt`).
+Version 1.13.0.1 includes upstream 1.13.0 plus the fixes recorded in [BACKPORTS.md](BACKPORTS.md).
 
 ```kotlin
 import pele.RenderOptions
@@ -20,7 +21,7 @@ All 33 diagram types are ported. `mount`, `enableZoom`, `renderAsync` and the ca
 browser-only and not ported; text is measured with the bundled Arial metrics unless you pass your own
 `TextMeasurer`. The port is checked by:
 
-- 4,648 golden records (extracted upstream test inputs, generated stress cases, narrow-width and links-off variants, and inputs
+- 4,680 golden records (extracted upstream test inputs, generated stress cases, narrow-width and links-off variants, and inputs
   found by fuzzing), compared by SHA-256 on JDK 21 and 17;
 - differential fuzzing against the upstream bundle (over 100,000 mutated inputs with no differences);
 - oracles from Node for `JSON.parse`, `Date.parse`/`new Date` (three time zones) and `new URL`;
@@ -34,7 +35,7 @@ Jars are built, tested and published by the [Kotlin workflow](../.github/workflo
 tagged commit:
 
 ```sh
-gh attestation verify pele-kotlin-1.13.0.jar --repo <owner>/<repo>
+gh attestation verify pele-kotlin-1.13.0.1.jar --repo <owner>/<repo>
 ```
 
 The jar needs only `kotlin-stdlib` (2.x) on the classpath, and Java 17 or later.
@@ -43,6 +44,7 @@ The jar needs only `kotlin-stdlib` (2.x) on the classpath, and Java 17 or later.
 
 Requires a JDK (17+; Gradle provisions 21 and 17 toolchains). Golden tests compare the port with SVG
 rendered by upstream's JS bundle; they are checked in, so Node is needed only to regenerate them.
+To paste these commands into zsh, first run `setopt interactivecomments`.
 
 ```sh
 ./gradlew test                     # unit, golden and concurrency tests (JDK 21)

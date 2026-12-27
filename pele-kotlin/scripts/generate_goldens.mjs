@@ -11,7 +11,8 @@ process.env.TZ = 'UTC';
 import { createHash } from 'node:crypto';
 import { stressInputs } from './stress_inputs.mjs';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
@@ -27,7 +28,8 @@ const value = (name) => args.find((a) => a.startsWith(`--${name}=`))?.slice(name
 
 const shaOnly = flag('sha256-only');
 const onlyType = value('type');
-const bundlePath = value('bundle') ?? process.env.PELE_GLOBAL_JS ?? join(repoRoot, 'dist/pele.global.js');
+const customBundle = value('bundle') ?? process.env.PELE_GLOBAL_JS;
+const bundlePath = customBundle ?? join(repoRoot, 'dist/pele.global.js');
 const NOW = 1700000000000;
 const MAX_LITERAL = 20000;
 
@@ -167,9 +169,36 @@ function linksOf(res) {
   return res.links.map((l) => ({ id: l.id, href: l.href, internal: l.internal }));
 }
 
-function main() {
+// The git tree hash of src/ as it is on disk, computed in a scratch index to leave the real one alone.
+function sourceTree() {
+  const dir = mkdtempSync(join(tmpdir(), 'pele-index-'));
+  try {
+    const git = (...args) => execFileSync('git', args, {
+      cwd: repoRoot, encoding: 'utf8', env: { ...process.env, GIT_INDEX_FILE: join(dir, 'index') },
+    }).trim();
+    git('add', '--', 'src');
+    return git('write-tree', '--prefix=src/');
+  } finally {
+    rmSync(dir, { recursive: true });
+  }
+}
+
+// Whether dist/pele.global.js is what src/ builds to now. The version alone misses a backport.
+async function bundleIsCurrent() {
+  const { build } = await import('esbuild');
+  const { browserBuild } = await import('../../scripts/browser-build.mjs');
+  const { outputFiles } = await build({ ...browserBuild, absWorkingDir: repoRoot, outfile: bundlePath, write: false });
+  return readFileSync(bundlePath).equals(Buffer.from(outputFiles[0].contents));
+}
+
+async function main() {
   if (!existsSync(bundlePath)) {
     console.error(`Bundle not found: ${bundlePath}\nRun \`npm ci && npm run build\` at the repo root.`);
+    process.exit(1);
+  }
+  // A bundle named explicitly may come from elsewhere on purpose.
+  if (!customBundle && !(await bundleIsCurrent())) {
+    console.error(`${bundlePath} is not built from the current src/.\nRun \`npm run build\` at the repo root.`);
     process.exit(1);
   }
   const { pele, banner } = loadBundle(bundlePath);
@@ -177,22 +206,24 @@ function main() {
   const bannerVersion = /^\/\*! Pele (\S+) \|/.exec(banner)?.[1];
   const peleKt = join(kotlinRoot, 'src/main/kotlin/pele/Pele.kt');
   let ktVersion = pkg;
-  let ktCommit;
+  let ktTree;
   if (existsSync(peleKt)) {
     const kt = readFileSync(peleKt, 'utf8');
     ktVersion = /PELE_VERSION\s*=\s*"([^"]+)"/.exec(kt)?.[1];
-    ktCommit = /PELE_UPSTREAM_COMMIT\s*=\s*"([^"]+)"/.exec(kt)?.[1];
+    ktTree = /PELE_SOURCE_TREE\s*=\s*"([^"]+)"/.exec(kt)?.[1];
   }
   if (bannerVersion !== pkg || ktVersion !== pkg) {
     console.error(`Version mismatch: bundle ${bannerVersion}, package.json ${pkg}, Pele.kt ${ktVersion}`);
     process.exit(1);
   }
-  if (ktCommit) {
-    try {
-      execFileSync('git', ['diff', '--quiet', ktCommit, '--', 'src'], { cwd: repoRoot });
-    } catch {
-      console.warn(`warning: src/ differs from the ported commit ${ktCommit}; the goldens may not match the port.`);
-    }
+  let tree;
+  try {
+    tree = sourceTree();
+  } catch (e) {
+    console.warn(`warning: could not check src/ against PELE_SOURCE_TREE: ${e.message.split('\n')[0]}`);
+  }
+  if (tree && tree !== ktTree) {
+    console.warn(`warning: src/ is tree ${tree}, but PELE_SOURCE_TREE is ${ktTree}; the goldens may not match the port.`);
   }
 
   const seeds = new Map();

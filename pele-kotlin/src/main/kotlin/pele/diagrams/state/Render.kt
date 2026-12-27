@@ -1,4 +1,5 @@
 // Ported from Pele src/diagrams/state/render.ts @ 3a2f075ee0c3d914f0fad3545fc0f193693975ac
+// Includes backports; see BACKPORTS.md.
 // Copyright (c) 2026 kepano, MIT License.
 package pele.diagrams.state
 
@@ -56,7 +57,9 @@ import pele.text.Style
 import pele.text.decodeEntities
 import pele.text.defaultMeasurer
 import pele.text.layoutLabel
+import pele.util.internalLink
 import pele.util.linked
+import pele.util.relAttr
 import pele.util.safeUrl
 
 private const val NODE_SEP = 40.0
@@ -73,6 +76,8 @@ private const val CORNER = 10.0
 private const val BAR = 8.0
 private const val SURFACE = " fill=\"var(--_s)\" stroke=\"var(--_b)\""
 private const val RULE = " fill=\"none\" stroke=\"var(--_b)\""
+private val RE_INTERNAL = JsRegExp(""" internal-link(?: |$)""")
+
 private val MERMAID_CLASSES =
   JsRegExp("""(?:^| )statediagram-(?:state|cluster-alt|cluster|note)(?= |$)""", "g")
 
@@ -605,6 +610,21 @@ private fun draw(db: StateDb, config: Config, options: RenderOptions, turned: Bo
     val h = view.h
     val ink = inkFill(style)
     val labelAttrs = " class=\"pele-label\"$ink${style.text}"
+    val classes = classNames(node.cssClasses.jsReplace(MERMAID_CLASSES, ""))
+    // As in the flowchart, a state carrying the internal-link class links its name label
+    // to the note of that name; without the anchor the class only styles the text.
+    val internal = RE_INTERNAL.test("$classes ")
+    val linkLabel = { label: String ->
+      val nodeLabel = node.label
+      if (!internal || nodeLabel.isNullOrEmpty() || options.links == false) label
+      else {
+        val name = decodeEntities(nodeLabel)
+        val safe = internalLink(name, options)
+        val target = esc(name)
+        links.add(LinkInfo(node.id, name, true))
+        "<a class=\"internal-link\"${if (safe) " href=\"$target\"${relAttr(options)}" else ""} data-href=\"$target\">$label</a>"
+      }
+    }
     var body: String
 
     when (view.kind) {
@@ -663,12 +683,12 @@ private fun draw(db: StateDb, config: Config, options: RenderOptions, turned: Bo
         body =
           rect(-w / 2, -h / 2, w, h, " rx=\"${num(min(CORNER, h / 2))}\"$SURFACE${style.shape}")
         if (view.kind == K.State) {
-          body += labelSvg(view.label, 0.0, 0.0, labelAttrs, icons)
+          body += linkLabel(labelSvg(view.label, 0.0, 0.0, labelAttrs, icons))
         } else {
           var at = PAD_Y - h / 2 + view.label.height
           body +=
             "<path d=\"M${num(-w / 2)},${num(at + 6)}H${num(w / 2)}\"$RULE${style.line}/>" +
-              labelSvg(view.label, 0.0, at - view.label.height / 2, labelAttrs, icons)
+              linkLabel(labelSvg(view.label, 0.0, at - view.label.height / 2, labelAttrs, icons))
           at += 14
           for (line in view.lines) {
             body +=
@@ -692,8 +712,7 @@ private fun draw(db: StateDb, config: Config, options: RenderOptions, turned: Bo
       if (tooltip.isNotEmpty()) body = "<title>${esc(tooltip)}</title>" + body
       body = linked(body, safeUrl(unquote(link.url)), node.id, links, options, " target=\"_blank\"")
     }
-    val open =
-      "<g class=\"${CLASSES[view.kind]}${classNames(node.cssClasses.jsReplace(MERMAID_CLASSES, ""))}\" data-id=\"${escText(node.id)}\""
+    val open = "<g class=\"${CLASSES[view.kind]}${classes}\" data-id=\"${escText(node.id)}\""
     if (view.kind == K.Composite) clusters += "$open>$body</g>"
     else if (view.kind == K.Note)
       notesOut += "$open transform=\"translate(${num(x)},${num(y)})\">$body</g>"
