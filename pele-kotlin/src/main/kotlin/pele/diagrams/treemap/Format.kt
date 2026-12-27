@@ -18,8 +18,11 @@ import pele.js.toPrecision
 // The parts of d3-format's specifier that treemap values use: an optional `$`, `,` for thousands
 // separators, a precision, and a type of `f`, `%`, `d`, `e` or none. Fill, alignment and width are
 // read and ignored. Anything else falls back to the default, `,`.
+// PORT: the fill is `.?` upstream, one UTF-16 unit; Java's `.` would also take a surrogate pair.
 private val RE_SPEC =
-  JsRegExp("""^(?:.?[<>=^])?([-+( ])?(\$)?0?\d*(,)?(?:\.(\d+))?(~)?([a-zA-Z%])?$""")
+  JsRegExp(
+    """^(?:[^\n\r\u2028\u2029\u{10000}-\u{10FFFF}]?[<>=^])?([-+( ])?(\$)?0?\d*(,)?(?:\.(\d+))?(~)?([a-zA-Z%])?$"""
+  )
 private val RE_ZEROS = JsRegExp("""\.?0+$""")
 
 private fun group(digits: String): String {
