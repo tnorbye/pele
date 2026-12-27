@@ -51,11 +51,12 @@ fun Test.configurePeleTests(stackSize: String = "4m") {
   useJUnitPlatform()
   maxHeapSize = "2g"
   jvmArgs("-Duser.timezone=UTC", "-Xss$stackSize")
-  systemProperty(
-    "pele.testData",
+  val testData =
     System.getProperty("pele.testData")
-      ?: layout.projectDirectory.dir("testData").asFile.absolutePath,
-  )
+      ?: layout.projectDirectory.dir("testData").asFile.absolutePath
+  systemProperty("pele.testData", testData)
+  // The tests read these files directly, so without this a golden change leaves them UP-TO-DATE.
+  inputs.dir(testData).withPropertyName("testData").withPathSensitivity(PathSensitivity.RELATIVE)
   System.getProperty("pele.type")?.let { systemProperty("pele.type", it) }
   System.getProperty("pele.svgOut")?.let { systemProperty("pele.svgOut", it) }
   testLogging {
