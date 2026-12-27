@@ -1,6 +1,5 @@
 // PORT: JVM-only helper with no upstream counterpart (see UPDATE.md).
-import { readFileSync, writeFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 export function compare(upstream, kotlin) {
@@ -25,7 +24,8 @@ export function compare(upstream, kotlin) {
   return { differences, summary, report: [...report, summary].join('\n') + '\n' };
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+// Node resolves symlinks in import.meta.url but not in argv.
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const [upstream, kotlin, destination] = process.argv.slice(2);
   const result = compare(readFileSync(upstream, 'utf8'), readFileSync(kotlin, 'utf8'));
   writeFileSync(destination, result.report);
