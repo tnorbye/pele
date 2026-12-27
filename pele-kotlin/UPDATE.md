@@ -169,7 +169,8 @@ node scripts/generate_goldens.mjs --sha256-only    # the checked-in goldens hold
 node --test scripts/compare_fuzz.test.mjs
 ```
 
-To publish a jar, set `version` in `build.gradle.kts` and push a `kotlin-v<version>` tag;
+To publish a jar, set `version` in `build.gradle.kts`, add a `## <version> (<date>)` section to
+[CHANGELOG.md](CHANGELOG.md), which becomes the release notes, and push a `kotlin-v<version>` tag;
 `.github/workflows/kotlin.yml` tests, builds, attests and releases it. The version is the upstream
 version the port is based on, plus a fourth number counting releases of the port in between:
 `1.12.0` was the first release for upstream 1.12.0, then `1.12.0.1`, `1.12.0.2`, and so on. After

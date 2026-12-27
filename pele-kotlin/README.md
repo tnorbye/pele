@@ -4,6 +4,7 @@ A native Kotlin/JVM port of [Pele](../README.md), the Mermaid-to-SVG renderer, w
 beyond the Kotlin standard library. For the same input and options, it produces the same SVG, byte for byte,
 as the pinned TypeScript oracle (see `PELE_SOURCE_TREE` in `src/main/kotlin/pele/Pele.kt`).
 Version 1.13.0.1 includes upstream 1.13.0 plus the fixes recorded in [BACKPORTS.md](BACKPORTS.md).
+See [CHANGELOG.md](CHANGELOG.md) for what changed in each release.
 
 ```kotlin
 import pele.RenderOptions

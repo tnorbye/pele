@@ -84,6 +84,14 @@ jobs:
         run: |
           version="$(sed -n 's/^version = "\(.*\)"/\1/p' build.gradle.kts)"
           test "${GITHUB_REF_NAME#kotlin-v}" = "$version" || { echo "Tag $GITHUB_REF_NAME does not match version $version"; exit 1; }
+      - name: Write release notes
+        run: |
+          version="${GITHUB_REF_NAME#kotlin-v}"
+          awk -v v="$version" '/^## / { on = ($2 == v); next } on' CHANGELOG.md > notes.md
+          grep -q '[^[:space:]]' notes.md || { echo "CHANGELOG.md has no section for $version"; exit 1; }
+          # Relative links don't resolve on the releases page.
+          sed -i "s|](\([A-Za-z]*\.md\))|]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/pele-kotlin/\1)|g" notes.md
+          echo "Built by the Kotlin workflow from $GITHUB_SHA. Verify a jar with: \`gh attestation verify <jar> --repo $GITHUB_REPOSITORY\`" >> notes.md
       - uses: actions/download-artifact@v8
         with:
           name: pele-kotlin-jars
@@ -103,4 +111,4 @@ jobs:
         run: |
           gh release create "$GITHUB_REF_NAME" release/* \
             --title "pele-kotlin ${GITHUB_REF_NAME#kotlin-v}" \
-            --notes "Built by the Kotlin workflow from $GITHUB_SHA. Verify a jar with: gh attestation verify <jar> --repo $GITHUB_REPOSITORY"
+            --notes-file notes.md
